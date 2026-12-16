@@ -472,7 +472,7 @@ const LIFECYCLE_HOOKS = [
     name: 'pre_tool_guard.js',
     path: 'hooks/pre_tool_guard.js',
     trigger: 'Executed prior to subshell tool execution',
-    purpose: 'Zero-quota local AST and regex guardrail that blocks destructive shell commands (`git reset --hard`, `git push --force`, `rm -rf`), cross-agent `claude*` CLI invocations (`claude`, `claude2`, `claude3`, `claude.exe`, `Start-Process ... claude`, `npx @anthropic-ai/claude-code`, `node .../@anthropic-ai/claude-code/cli.js`), and unratified writes to protected `~/.gemini` paths (`evaluateTargetPath`) across both CLI argv and stdin JSON hook payloads (`{ decision: "allow" | "deny" }`), while allowing read-only `.claude` path inspection and warning on 5h/weekly (`Wk(A)`/`Wk(G)`) quota exhaustion (< 15%).',
+    purpose: 'Zero-quota local command-position guardrail (`splitCommandSegments`) that blocks destructive shell commands (`git reset --hard`, `git push --force`, `rm -rf`), cross-agent `claude*` CLI invocations (leading executable, shell wrappers `cmd`/`pwsh`/`bash`/`sh`/`wsl`/`iex`, interpreter inline process-spawns in `python`/`node`, `Start-Process`, `npx @anthropic-ai/claude-code`, `node .../@anthropic-ai/claude-code/cli.js`), nested double-quoted `pwsh -Command` variable pre-expansion traps (Rule 119 via `evaluatePwshDoubleQuoteVar`), and unratified writes to protected `~/.gemini` paths (`evaluateTargetPath`) across both CLI argv and stdin JSON hook payloads (`{ decision: "allow" | "deny" }`), while allowing quoted search/read-only `.claude` references and warning on 5h/weekly (`Wk(A)`/`Wk(G)`) quota exhaustion (< 15%).',
     args: '<command-string> | stdin JSON payload',
     exitCodes: '0 (Safe or JSON decision emitted), 1 (Blocked via CLI argv)'
   },
@@ -704,7 +704,8 @@ ${LIFECYCLE_HOOKS.map(h => `| **\`${h.name}\`** | ${h.trigger} | ${h.purpose} | 
 * **Execution Trigger:** Pre-tool invocation.
 * **Operations:**
   - Supports both direct CLI argument checks (exit \`0\`/\`1\`) and PreToolUse stdin JSON hook payloads (\`{ "decision": "allow" | "deny" }\`).
-  - Blocks high-risk destructive commands (\`git reset --hard\`, \`git push --force\`, \`rm -rf\`, \`drop database\`) and cross-agent \`claude*\` CLI invocations (\`claude\`, \`claude2\`, \`claude3\`, \`claude.exe\`, \`Start-Process ... claude\`, \`npx @anthropic-ai/claude-code\`, \`node .../@anthropic-ai/claude-code/cli.js\`) while allowing non-executing \`.claude\` file reads.
+  - Uses a quote- and backtick-aware command-position segmenter (\`splitCommandSegments\`) to block high-risk destructive commands (\`git reset --hard\`, \`git push --force\`, \`rm -rf\`, \`drop database\`) and cross-agent \`claude*\` CLI invocations across leading executables, shell wrappers (\`cmd /c|/k\`, \`pwsh|powershell -c|-Command\`, \`bash|sh|wsl -c|-lc\`, \`iex|Invoke-Expression\`), interpreter inline process-spawns (\`python -c\`, \`node -e|--eval|-p\`), \`Start-Process\`, \`npx @anthropic-ai/claude-code\`, and \`node .../@anthropic-ai/claude-code/cli.js\`, while allowing quoted search strings and non-executing \`.claude\` file reads (accepted static-check gap: variable indirection such as \`$c = 'claude'; & $c -p hi\`).
+  - Blocks nested double-quoted \`pwsh -Command "..."\` invocations containing unescaped PowerShell variables or \`$(...)\` subexpressions (Rule 119 pre-expansion trap via \`evaluatePwshDoubleQuoteVar\`).
   - Protects live Antigravity rules, \`mcp_config.json\`, and \`GEMINI.md\` via \`evaluateTargetPath\` (bypassed only when \`AGY_RATIFY_ACTIVE=1\`).
   - Evaluates remaining 5-hour rolling and weekly (\`Wk(A)\` / \`Wk(G)\`) quotas from \`~/.gemini/tmp/last_quota.json\`.
   - Emits advisory warning when 5h or weekly quota drops below 15% (\`Quota Low\` / \`Weekly Quota Low\`).
