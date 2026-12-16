@@ -225,7 +225,7 @@
 ### [SESSION LOG: 2026-08-21 (Part 13 - Review & Debug Verification Matrix, README v2.3.0 & Zero-Drift Parity)]
 * **Completed Objectives:**
   - Formally approved and executed the **Review & Debug Verification Plan**.
-  - Updated [`README.md`](file:///B:/Repos/antigravity-hud/README.md) to v2.3.0 detailing bidirectional synchronization (`hud backup`, `hud deploy`, `hud diff`), Zero-Quota Lifecycle Hooks suite, self-healing runtime integrity, and full CLI reference.
+  - Updated [`README.md`](README.md) to v2.3.0 detailing bidirectional synchronization (`hud backup`, `hud deploy`, `hud diff`), Zero-Quota Lifecycle Hooks suite, self-healing runtime integrity, and full CLI reference.
   - Executed the complete verification matrix across all 6 test suites (**43/43 assertions passed at 100%**).
   - Validated live `hud diff`, `hud check`, and `Sync-AgyHud.ps1 -Diff` confirming **100% IN SYNC / Zero Drift** across all active runtime files and the GitHub repository.
   - Quad-synchronized developer logs across all repository and global knowledge storage tiers.
@@ -354,9 +354,9 @@
     2. `on_session_start.ps1`: Pre-flight environment sanity & cognitive resume point loader.
     3. `pre_tool_guard.js`: Destructive command safety guardrail (`git reset --hard`, `git push --force`, `rm -rf`) and rolling quota monitor (< 15%).
     4. `on_session_exit.ps1`: Post-exit detached background quad-sync worker with native Windows notifications and append-only permanent audit logging (`session_lifecycle.jsonl` / `session_lifecycle.log`).
-  - Implemented unit test suite [`tests/hud_lifecycle_hooks.test.js`](file:///B:/Repos/antigravity-hud/tests/hud_lifecycle_hooks.test.js) (7 assertions).
-  - Upgraded master test runner [`run_all_hud_tests.ps1`](file:///B:/Repos/antigravity-hud/tests/run_all_hud_tests.ps1) to a 6-suite test matrix (38/38 assertions passed, 100% pass rate).
-  - Hardened [`install.ps1`](file:///B:/Repos/antigravity-hud/install.ps1) to deploy and verify lifecycle hooks in `~/.gemini/scripts/hooks/`.
+  - Implemented unit test suite [`tests/hud_lifecycle_hooks.test.js`](tests/hud_lifecycle_hooks.test.js) (7 assertions).
+  - Upgraded master test runner [`run_all_hud_tests.ps1`](tests/run_all_hud_tests.ps1) to a 6-suite test matrix (38/38 assertions passed, 100% pass rate).
+  - Hardened [`install.ps1`](install.ps1) to deploy and verify lifecycle hooks in `~/.gemini/scripts/hooks/`.
 
 * **Validation Status:**
   - All 6 master test suites passed (38/38 assertions).
@@ -369,8 +369,8 @@
   - Resolved statusline subprocess resolution error caused by nested escaped quotes in `settings.json` on Windows.
   - Codified **Statusline Subprocess Command Formatting Invariant**: `settings.json` `statusLine.command` must never contain nested escaped quotes (`\"`), enforcing clean unquoted absolute paths (`node C:/Users/<user>/.gemini/scripts/hud.js`).
   - Codified **Active Scripts Directory Invariant**: established `~/.gemini/scripts/` (`hud.js`, `hud_config.json`, `hud_gui.ps1`, `hud_gui.html`) as real physical files (non-symlinks) with top priority in config resolvers.
-  - Hardened [`install.ps1`](file:///B:/Repos/antigravity-hud/install.ps1), [`bin/hud.js`](file:///B:/Repos/antigravity-hud/bin/hud.js), and integration tests to automatically enforce unquoted statusLine commands.
-  - Persisted Sections 7 & 8 into [`~/.gemini/antigravity/knowledge/runtime_drift_and_self_healing_protocol.md`](file:///C:/Users/ajjuk/.gemini/antigravity/knowledge/runtime_drift_and_self_healing_protocol.md).
+  - Hardened [`install.ps1`](install.ps1), [`bin/hud.js`](bin/hud.js), and integration tests to automatically enforce unquoted statusLine commands.
+  - Persisted Sections 7 & 8 into [`~/.gemini/antigravity/knowledge/runtime_drift_and_self_healing_protocol.md`](~/.gemini/antigravity/knowledge/runtime_drift_and_self_healing_protocol.md).
 
 * **Validation Status:**
   - Master test matrix (5 suites, 31 assertions) 100% PASS.
@@ -383,8 +383,8 @@
   - Codified the universal **Agent Skill Governance Standard** (`~/.gemini/antigravity/knowledge/agent_skill_governance.md`).
   - Established the **Vendor Canonical Protected Standard** (`[OPTIMAL] VENDOR CANONICAL`): all vendor ecosystem skills in `~/.gemini/skills/*` are protected against modification with 0 warnings.
   - Implemented the **Custom Skill Optimization & Grilling Protocol**: mandates thorough interactive alignment (`/grill-me`), token deltas, directory tree plans, and link integrity verification before refactoring custom skills.
-  - Upgraded [`Audit-AgySkills.ps1`](file:///C:/Users/ajjuk/.gemini/config/skills/audit-agy-skills/scripts/Audit-AgySkills.ps1) with multi-scope execution (`-Scope Global|Local|Vendor|All|Custom`), local markdown link validation, template placeholder filters, and category-aware budgets.
-  - Refactored [`agy-customizations`](file:///C:/Users/ajjuk/.gemini/config/skills/agy-customizations/SKILL.md), [`export-signatures`](file:///C:/Users/ajjuk/.gemini/config/skills/export-signatures/SKILL.md), and [`audit-agy-skills`](file:///C:/Users/ajjuk/.gemini/config/skills/audit-agy-skills/SKILL.md) to serve as gold-standard lean routers (< 200 tokens).
+  - Upgraded [`Audit-AgySkills.ps1`](~/.gemini/config/skills/audit-agy-skills/scripts/Audit-AgySkills.ps1) with multi-scope execution (`-Scope Global|Local|Vendor|All|Custom`), local markdown link validation, template placeholder filters, and category-aware budgets.
+  - Refactored [`agy-customizations`](~/.gemini/config/skills/agy-customizations/SKILL.md), [`export-signatures`](~/.gemini/config/skills/export-signatures/SKILL.md), and [`audit-agy-skills`](~/.gemini/config/skills/audit-agy-skills/SKILL.md) to serve as gold-standard lean routers (< 200 tokens).
   - Created working branch `audit-agy-skills` in `antigravity-hud`.
 
 * **Files Modified / Created:**

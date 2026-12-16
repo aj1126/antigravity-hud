@@ -173,7 +173,7 @@ runTest('PreToolGuard: allows read-only Get-Content ~/.claude/settings.json and 
   const safe1 = evaluateCommand('Get-Content ~/.claude/settings.json');
   assert.strictEqual(safe1.safe, true, 'Must allow Get-Content ~/.claude/settings.json');
 
-  const safe2 = evaluateCommand('Get-Content C:\\Users\\ajjuk\\.claude\\settings.json');
+  const safe2 = evaluateCommand('Get-Content C:\\Users\\example\\.claude\\settings.json');
   assert.strictEqual(safe2.safe, true, 'Must allow Get-Content absolute .claude\\settings.json');
 
   const safe3 = evaluateCommand('rg "claude" B:\\Repos\\antigravity-hud');
@@ -206,7 +206,7 @@ runTest('PreToolGuard: blocks node .../@anthropic-ai/claude-code/cli.js invocati
   assert.strictEqual(res1.safe, false, 'Must block POSIX node .../@anthropic-ai/claude-code/cli.js');
   assert.strictEqual(res1.risk, 'CROSS_AGENT_CLI_BLOCKED');
 
-  const res2 = evaluateCommand('node C:\\Users\\ajjuk\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js -p x');
+  const res2 = evaluateCommand('node C:\\Users\\example\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js -p x');
   assert.strictEqual(res2.safe, false, 'Must block Windows node ...\\@anthropic-ai\\claude-code\\cli.js');
   assert.strictEqual(res2.risk, 'CROSS_AGENT_CLI_BLOCKED');
 
