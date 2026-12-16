@@ -11,13 +11,13 @@ As the Antigravity HUD codebase has expanded to include 16 telemetry items, 20+ 
 This plan introduces:
 1. **Authoritative Metadata Registry (`scripts/generate_docs.js`):** A centralized Node.js documentation generator that parses CLI definitions, telemetry items, hook interfaces, and configuration schemas.
 2. **Automated Documentation Catalog (`docs/`):**
-   - [`docs/ARCHITECTURE.md`](file:///B:/Repos/antigravity-hud/docs/ARCHITECTURE.md): System design, process lifecycle, bidirectional sync mechanics, and Mermaid sequence diagrams.
-   - [`docs/CLI_REFERENCE.md`](file:///B:/Repos/antigravity-hud/docs/CLI_REFERENCE.md): Full CLI specification with syntax, flags, examples, and exit codes.
-   - [`docs/TELEMETRY_ITEMS.md`](file:///B:/Repos/antigravity-hud/docs/TELEMETRY_ITEMS.md): Detailed 16-item telemetry registry, payload paths, formatting tiers (`full`, `short`, `minimal`), and threshold colorings.
-   - [`docs/CONFIGURATION_SCHEMA.md`](file:///B:/Repos/antigravity-hud/docs/CONFIGURATION_SCHEMA.md): Complete schema documentation for `hud_config.json`, layout presets, and custom overrides.
-   - [`docs/LIFECYCLE_HOOKS.md`](file:///B:/Repos/antigravity-hud/docs/LIFECYCLE_HOOKS.md): Hook execution lifecycle, pre/post guards, detached post-exit worker, permanent JSONL logging, and Windows 11 toast notifications.
+   - [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md): System design, process lifecycle, bidirectional sync mechanics, and Mermaid sequence diagrams.
+   - [`docs/CLI_REFERENCE.md`](../../docs/CLI_REFERENCE.md): Full CLI specification with syntax, flags, examples, and exit codes.
+   - [`docs/TELEMETRY_ITEMS.md`](../../docs/TELEMETRY_ITEMS.md): Detailed 16-item telemetry registry, payload paths, formatting tiers (`full`, `short`, `minimal`), and threshold colorings.
+   - [`docs/CONFIGURATION_SCHEMA.md`](../../docs/CONFIGURATION_SCHEMA.md): Complete schema documentation for `hud_config.json`, layout presets, and custom overrides.
+   - [`docs/LIFECYCLE_HOOKS.md`](../../docs/LIFECYCLE_HOOKS.md): Hook execution lifecycle, pre/post guards, detached post-exit worker, permanent JSONL logging, and Windows 11 toast notifications.
 3. **`README.md` Automated Sync Markers:** Embedded comment delimiters (`<!-- AUTO-DOC:CLI -->` and `<!-- AUTO-DOC:ITEMS -->`) allowing `generate_docs.js` to update root README tables automatically.
-4. **Staleness Regression Testing (Suite 7):** Integration of `npm run docs:check` and [`tests/hud_docs.test.js`](file:///B:/Repos/antigravity-hud/tests/hud_docs.test.js) into [`tests/run_all_hud_tests.ps1`](file:///B:/Repos/antigravity-hud/tests/run_all_hud_tests.ps1) to guarantee zero documentation drift on commit.
+4. **Staleness Regression Testing (Suite 7):** Integration of `npm run docs:check` and [`tests/hud_docs.test.js`](../../tests/hud_docs.test.js) into [`tests/run_all_hud_tests.ps1`](../../tests/run_all_hud_tests.ps1) to guarantee zero documentation drift on commit.
 
 ---
 

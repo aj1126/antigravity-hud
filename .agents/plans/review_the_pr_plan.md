@@ -70,7 +70,7 @@ flowchart TD
 
 ### Step 1: In-Depth Code & Patch Review Across All 5 Core Modules
 
-#### Module 1: HUD Stdio Engine & CLI Routing ([`bin/hud.js`](file:///B:/Repos/antigravity-hud/bin/hud.js))
+#### Module 1: HUD Stdio Engine & CLI Routing ([`bin/hud.js`](../../bin/hud.js))
 * **Performance Analysis:**
   - Verify direct `git` subprocess spawning (`execFileSync('git', ...)`) with `windowsHide: true` and 750ms in-memory micro-cache.
   - Verify `_stepCountCache` $O(1)$ memory lookup based on `mtimeMs` and `size` avoids string-splitting large transcripts.
@@ -79,22 +79,22 @@ flowchart TD
 * **CLI Routing & Subcommands:**
   - Verify all 20+ subcommands execute with correct exit codes and error fallbacks.
 
-#### Module 2: Bidirectional Sync & Self-Healing Engine ([`Sync-AgyHud.ps1`](file:///B:/Repos/antigravity-hud/Sync-AgyHud.ps1), `hud backup`, `hud deploy`)
+#### Module 2: Bidirectional Sync & Self-Healing Engine ([`Sync-AgyHud.ps1`](../../Sync-AgyHud.ps1), `hud backup`, `hud deploy`)
 * **Timestamp Conflict Safety:**
   - Verify 2000ms threshold prevents overwriting newer repository files during `hud backup` or newer active files during `hud deploy` unless `--force` is passed.
 * **Health & Auto-Repair:**
   - Verify SHA-256 drift detection, UTF-8 BOM stripping, and non-destructive schema hydration across both `~/.gemini/scripts/` and `~/.gemini/hud/`.
 
-#### Module 3: Zero-Quota Lifecycle Hooks Suite ([`hooks/`](file:///B:/Repos/antigravity-hud/hooks/))
+#### Module 3: Zero-Quota Lifecycle Hooks Suite ([`hooks/`](../../hooks/))
 * **Pre-Tool Guard (`pre_tool_guard.js`):** Fast regex blocking for destructive commands (`git reset --hard`, `git push --force`, `rm -rf`) and quota warning (< 15%).
 * **Post-Tool Format (`post_tool_format.js`):** BOM stripping and Prettier auto-formatting with zero LLM token consumption.
 * **Session Start/Exit (`on_session_start.ps1`, `on_session_exit.ps1`):** Pre-flight health summary, resume point auto-generation, permanent append-only JSONL audit logs (`session_lifecycle.jsonl`), and native Windows 11 Toast notifications.
 
-#### Module 4: Single-Source-of-Truth Automated Documentation ([`scripts/generate_docs.js`](file:///B:/Repos/antigravity-hud/scripts/generate_docs.js), [`docs/`](file:///B:/Repos/antigravity-hud/docs/))
+#### Module 4: Single-Source-of-Truth Automated Documentation ([`scripts/generate_docs.js`](../../scripts/generate_docs.js), [`docs/`](../../docs/))
 * **Completeness:** Verify generated markdown catalogs for Architecture, CLI Reference, Telemetry Items, Configuration Schema, and Lifecycle Hooks.
 * **Staleness Protection:** Verify `npm run docs:check` validates 0% drift on commit.
 
-#### Module 5: Configurator & Presets Library ([`bin/hud_gui.ps1`](file:///B:/Repos/antigravity-hud/bin/hud_gui.ps1), [`presets/`](file:///B:/Repos/antigravity-hud/presets/))
+#### Module 5: Configurator & Presets Library ([`bin/hud_gui.ps1`](../../bin/hud_gui.ps1), [`presets/`](../../presets/))
 * **High-DPI Awareness:** Verify `PerMonitorV2` High-DPI mode initialization and headless execution guards.
 * **Preset Integrity:** Verify JSON schema and line allocations for all 4 layout presets.
 

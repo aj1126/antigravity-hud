@@ -20,11 +20,11 @@ The Antigravity statusline HUD executes every second (`interval_seconds: 1`) and
    - Harden `hooks/pre_tool_guard.js` and `hooks/post_tool_format.js` against malformed payloads and locked file handles.
 
 3. **Performance Benchmark Test Suite (Suite 8):**
-   - Create [`tests/hud_performance.test.js`](file:///B:/Repos/antigravity-hud/tests/hud_performance.test.js) with warm-up microbenchmarking (eliminating JIT spikes) asserting:
+   - Create [`tests/hud_performance.test.js`](../../tests/hud_performance.test.js) with warm-up microbenchmarking (eliminating JIT spikes) asserting:
      - End-to-end stdio render latency **< 20ms** (target: ~5-8ms).
      - Step counting latency on large files **< 1ms**.
      - Zero memory leaks across 1,000 simulated iterations.
-   - Integrate Suite 8 into [`tests/run_all_hud_tests.ps1`](file:///B:/Repos/antigravity-hud/tests/run_all_hud_tests.ps1).
+   - Integrate Suite 8 into [`tests/run_all_hud_tests.ps1`](../../tests/run_all_hud_tests.ps1).
 
 ---
 
