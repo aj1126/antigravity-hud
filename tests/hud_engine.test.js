@@ -162,7 +162,7 @@ runTest('Engine: stdio pipeline renders 4-line telemetry with mock payload', () 
   assert(cleanOut.includes('[IDLE]'), 'Expected lifecycle state');
   assert(cleanOut.includes('Ctx:'), 'Expected context progress bar');
   assert(cleanOut.includes('Quota:'), 'Expected 5h quota segment');
-  assert(cleanOut.includes('Wk:'), 'Expected weekly quota segment');
+  assert(cleanOut.includes('Wk(G):'), 'Expected explicit Gemini weekly quota segment Wk(G):');
   assert(cleanOut.includes('💳 2,348 Credits') || cleanOut.includes('💳'), 'Expected credits segment');
   assert(cleanOut.includes('🔌 3 MCP'), 'Expected MCP counter');
   assert(cleanOut.includes('🤖 1 subagent'), 'Expected subagent counter');
@@ -874,6 +874,218 @@ runTest('Engine: Orchestrator (Argon) renders Orchestrator (Argon) / Orch(A) bad
   });
   clean = stripAnsi(res.stdout);
   assert(clean.includes('[0Q Active]'), 'Expected [0Q Active] for Orchestrator (Argon) when gemini-argon-wtu-weekly is 0%');
+});
+
+// 25. All Weekly Quotas Visible + Single-Bucket Explicit Labels: Wk(A):, Wk(G):, Wk(3P): & Cache Carry-Over
+runTest('Engine: displays all available/cached weekly quotas (Wk(A)/Wk(G)/Wk(3P)) and labels single buckets explicitly', () => {
+  const payloadStr = fs.readFileSync(fixturePayloadPath, 'utf8');
+  const testQuotaCache = path.join(tempTestDir, 'test_single_bucket_wk_last_quota.json');
+  const envWithQuotaFile = Object.assign({}, env, { HUD_TEST_QUOTA_FILE: testQuotaCache });
+  const resetCache = () => { try { fs.unlinkSync(testQuotaCache); } catch (_) {} };
+  const fullCfg = JSON.parse(fs.readFileSync(fixtureCfgPath, 'utf8'));
+
+  // 25a. Single-bucket Gemini Hydrogen (only gemini-weekly present) -> Wk(G):
+  resetCache();
+  const hOnlyPayload = JSON.parse(payloadStr);
+  hOnlyPayload.model = { id: 'Gemini 4 Hydrogen (XHigh)', display_name: 'Gemini 4 Hydrogen (XHigh)', effort: 'xhigh' };
+  hOnlyPayload.quota = {
+    'gemini-5h': { remaining_fraction: 0.96, reset_in_seconds: 16190 },
+    'gemini-weekly': { remaining_fraction: 0.9756, reset_in_seconds: 602990 }
+  };
+  fs.writeFileSync(testConfigPath, JSON.stringify(fullCfg, null, 2), 'utf8');
+  let res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(hOnlyPayload), env: envWithQuotaFile, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0);
+  let clean = stripAnsi(res.stdout);
+  assert(clean.includes('Wk(G): 98%'), `Expected explicit Wk(G): 98% for single-bucket Hydrogen, got: ${clean}`);
+  assert(!clean.includes('Wk(A)') && !clean.includes('Wk(3P)'), `Must not invent missing Wk(A)/Wk(3P), got: ${clean}`);
+  assert(!clean.includes('Wk: '), `Must not show bare Wk:, got: ${clean}`);
+
+  // Minimal mode omits reset timestamp while keeping explicit label
+  const minCfg = JSON.parse(fs.readFileSync(fixtureCfgPath, 'utf8'));
+  minCfg.item_styles = Object.assign({}, minCfg.item_styles, { quota_weekly: 'minimal' });
+  fs.writeFileSync(testConfigPath, JSON.stringify(minCfg, null, 2), 'utf8');
+  res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(hOnlyPayload), env: envWithQuotaFile, encoding: 'utf8' });
+  clean = stripAnsi(res.stdout);
+  assert(clean.includes('Wk(G): 98%'), `Expected minimal Wk(G): 98%, got: ${clean}`);
+
+  // 25b. Single-bucket Argon (only gemini-argon-wtu-weekly present) -> Wk(A):
+  resetCache();
+  fs.writeFileSync(testConfigPath, JSON.stringify(fullCfg, null, 2), 'utf8');
+  const aPayload = JSON.parse(payloadStr);
+  aPayload.model = { id: 'gemini-4-argon', display_name: 'Gemini 4 Argon (High)', effort: 'high' };
+  aPayload.quota = {
+    'gemini-5h': { remaining_fraction: 0.9, reset_in_seconds: 12000 },
+    'gemini-argon-wtu-weekly': { remaining_fraction: 0.64, reset_in_seconds: 182700 }
+  };
+  res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(aPayload), env: envWithQuotaFile, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0);
+  clean = stripAnsi(res.stdout);
+  assert(clean.includes('Wk(A): 64%'), `Expected explicit Wk(A): 64% for single-bucket Argon, got: ${clean}`);
+  assert(!clean.includes('Wk(G)') && !clean.includes('Wk(3P)'), `Must not invent missing pools, got: ${clean}`);
+
+  // 25c. Cross-turn cache carry-over: switching to Hydrogen (which emits gemini-weekly + 3p-weekly, omitting Argon) shows Wk(A) / Wk(G) / Wk(3P) together and does NOT false-trigger 0Q!
+  const hLiveShapePayload = JSON.parse(payloadStr);
+  hLiveShapePayload.model = { id: 'Gemini 4 Hydrogen (XHigh)', display_name: 'Gemini 4 Hydrogen (XHigh)', effort: 'xhigh' };
+  hLiveShapePayload.quota = {
+    '3p-5h': { remaining_fraction: 1, reset_in_seconds: 17948 },
+    '3p-weekly': { remaining_fraction: 0.00242, reset_in_seconds: 210482 },
+    'gemini-5h': { remaining_fraction: 0.96, reset_in_seconds: 16190 },
+    'gemini-weekly': { remaining_fraction: 0.9756, reset_in_seconds: 602990 }
+  };
+  hLiveShapePayload.credits = 2000;
+  res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(hLiveShapePayload), env: envWithQuotaFile, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0);
+  clean = stripAnsi(res.stdout);
+  assert(clean.includes('Wk(A): 64% / Wk(G): 98% / Wk(3P): 0%'), `Expected all three pools Wk(A): 64% / Wk(G): 98% / Wk(3P): 0%, got: ${clean}`);
+  assert(!clean.includes('[0Q Active]'), `Must NOT trigger [0Q Active] on Hydrogen (98%) when only 3P is 0%, got: ${clean}`);
+  const mergedCache = JSON.parse(fs.readFileSync(testQuotaCache, 'utf8'));
+  assert.strictEqual(mergedCache.qArgonWkPercent, 64, 'Expected cached qArgonWkPercent preserved during Hydrogen turn');
+  assert.strictEqual(mergedCache.qFlashWkPercent, 98);
+  assert.strictEqual(mergedCache.q3pWkPercent, 0, 'Expected q3pWkPercent cached even on Gemini turn');
+
+  // 25d. Single-bucket 3P (only 3p-weekly present) -> Wk(3P):, and triggers [0Q Active] when active 3P reaches 0%
+  resetCache();
+  const cOnlyPayload = JSON.parse(payloadStr);
+  cOnlyPayload.model = { id: 'claude-sonnet-4-6', display_name: 'Claude Sonnet 4.6' };
+  cOnlyPayload.quota = {
+    '3p-5h': { remaining_fraction: 0.85, reset_in_seconds: 10000 },
+    '3p-weekly': { remaining_fraction: 0.45, reset_in_seconds: 210482 }
+  };
+  res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(cOnlyPayload), env: envWithQuotaFile, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0);
+  clean = stripAnsi(res.stdout);
+  assert(clean.includes('Wk(3P): 45%'), `Expected explicit Wk(3P): 45% for single-bucket 3P, got: ${clean}`);
+
+  cOnlyPayload.quota['3p-weekly'].remaining_fraction = 0;
+  cOnlyPayload.credits = 2000;
+  res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(cOnlyPayload), env: envWithQuotaFile, encoding: 'utf8' });
+  clean = stripAnsi(res.stdout);
+  assert(clean.includes('Wk(3P): 0%') && clean.includes('[0Q Active]'), `Expected [0Q Active] when 3P model active at 0%, got: ${clean}`);
+
+  // 25e. Untyped custom non-Gemini non-3P payload preserves generic Wk: fallback
+  resetCache();
+  const customPayload = JSON.parse(payloadStr);
+  customPayload.model = { id: 'local-custom', display_name: 'Local Custom Model' };
+  customPayload.quota = { five_hour_percent: 50, weekly_percent: 42 };
+  res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(customPayload), env: envWithQuotaFile, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0);
+  clean = stripAnsi(res.stdout);
+  assert(clean.includes('Wk: 42%'), `Expected generic Wk: 42% fallback for untyped custom model, got: ${clean}`);
+});
+
+// 26. SWR Git Disk Cache, Porcelain v2 Single-Call Parsing & Anti-Stampede Lock
+runTest('Engine: gitDir disk cache & __git-refresh populate porcelain=v2 status and serve SWR instant hits', () => {
+  const gitCacheDir = path.join(tempTestDir, 'git_cache_iso');
+  fs.mkdirSync(gitCacheDir, { recursive: true });
+  const testRepo = path.join(tempTestDir, 'mini_repo');
+  fs.mkdirSync(testRepo, { recursive: true });
+  const gitInit = spawnSync('git', ['init', '-b', 'main'], { cwd: testRepo, encoding: 'utf8', windowsHide: true });
+  assert.strictEqual(gitInit.status, 0, 'git init must succeed');
+  fs.writeFileSync(path.join(testRepo, 'untracked.txt'), 'hello\n', 'utf8');
+
+  const payload = JSON.parse(fs.readFileSync(fixturePayloadPath, 'utf8'));
+  payload.cwd = testRepo;
+  payload.workspace = { current_dir: testRepo, project_dir: testRepo };
+
+  const gitFullCfg = JSON.parse(fs.readFileSync(fixtureCfgPath, 'utf8'));
+  gitFullCfg.item_styles = Object.assign({}, gitFullCfg.item_styles, { workspace: 'full', git_status: 'full' });
+  fs.writeFileSync(testConfigPath, JSON.stringify(gitFullCfg, null, 2), 'utf8');
+
+  // 26a. Sync mode runs single porcelain=v2 and writes git_cache_<hash>.json
+  const syncEnv = {
+    ...process.env,
+    HUD_TEST_MODE: '1',
+    HUD_CONFIG_PATH: testConfigPath,
+    HUD_GIT_CACHE_DIR: gitCacheDir,
+    HUD_GIT_CACHE_TTL_MS: '60000'
+  };
+  let res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(payload), env: syncEnv, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0, `HUD failed: ${res.stderr}`);
+  let clean = stripAnsi(res.stdout);
+  assert(clean.includes('⎇ main *'), `Expected dirty branch badge '⎇ main *', got: ${clean}`);
+  assert(clean.includes('?1'), `Expected untracked count '?1' from porcelain=v2, got: ${clean}`);
+
+  const cacheFiles = fs.readdirSync(gitCacheDir).filter(f => f.startsWith('git_cache_') && f.endsWith('.json'));
+  assert.strictEqual(cacheFiles.length, 1, `Expected 1 git cache file, found: ${cacheFiles.join(', ')}`);
+  const cachePath = path.join(gitCacheDir, cacheFiles[0]);
+  const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+  assert.strictEqual(cached.data.branch, 'main');
+  assert.strictEqual(cached.data.dirty, true);
+  assert.strictEqual(cached.data.untracked, 1);
+
+  // 26b. Stale-While-Revalidate (SWR): pre-seeded stale cache with active lock returns cached data immediately without blocking
+  const lockPath = cachePath.replace(/\.json$/, '.lock');
+  cached.timestamp = Date.now() - 60000; // stale
+  cached.data.staged = 2;
+  cached.data.ahead = 3;
+  fs.writeFileSync(cachePath, JSON.stringify(cached), 'utf8');
+  fs.writeFileSync(lockPath, String(process.pid), 'utf8'); // simulate sibling tab holding lock
+
+  const swrEnv = {
+    ...syncEnv,
+    HUD_GIT_SWR: '1',
+    HUD_GIT_CACHE_TTL_MS: '5000'
+  };
+  res = spawnSync('node', [hudScriptPath], { input: JSON.stringify(payload), env: swrEnv, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0);
+  clean = stripAnsi(res.stdout);
+  assert(clean.includes('↑3'), `Expected stale cached ahead count ↑3 returned immediately under SWR, got: ${clean}`);
+  assert(clean.includes('+2'), `Expected stale cached staged count +2 returned immediately under SWR, got: ${clean}`);
+
+  // 26c. Direct __git-refresh updates cache atomically and cleans up lockfile
+  const refRes = spawnSync('node', [hudScriptPath, '__git-refresh', testRepo, path.join(testRepo, '.git'), cachePath, lockPath], {
+    encoding: 'utf8',
+    windowsHide: true
+  });
+  assert.strictEqual(refRes.status, 0, `__git-refresh failed: ${refRes.stderr}`);
+  assert.strictEqual(fs.existsSync(lockPath), false, '__git-refresh must release lockfile');
+  const refreshed = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+  assert.strictEqual(refreshed.data.staged, 0, 'Refreshed cache must reflect real staged=0');
+  assert.strictEqual(refreshed.data.untracked, 1, 'Refreshed cache must reflect real untracked=1');
+});
+
+// 27. Context Cache Percentage Clamp (<= 100%)
+runTest('Engine: clamps prompt cache hit percentage to <= 100% when cache_read exceeds total_input_tokens', () => {
+  const payload = JSON.parse(fs.readFileSync(fixturePayloadPath, 'utf8'));
+  payload.context_window = {
+    used_percentage: 75,
+    total_input_tokens: 385831,
+    current_usage: {
+      input_tokens: 2575,
+      cache_read_input_tokens: 405000
+    }
+  };
+  const res = spawnSync('node', [hudScriptPath], {
+    input: JSON.stringify(payload),
+    env: { ...process.env, HUD_TEST_MODE: '1', HUD_CONFIG_PATH: testConfigPath },
+    encoding: 'utf8'
+  });
+  assert.strictEqual(res.status, 0);
+  const clean = stripAnsi(res.stdout);
+  assert(clean.includes('⚡ 100%'), `Expected clamped cache rate ⚡ 100%, got: ${clean}`);
+  assert(!clean.includes('⚡ 105%'), `Must not emit >100% cache rate, got: ${clean}`);
+});
+
+// 28. Native agy 1.6.2 Payload Fields: task_count and subagents status='waiting'
+runTest('Engine: renders native payload.task_count and counts waiting subagents', () => {
+  const payload = JSON.parse(fs.readFileSync(fixturePayloadPath, 'utf8'));
+  delete payload.tasks;
+  delete payload.running_tasks_count;
+  payload.task_count = 3;
+  payload.subagents = [
+    { name: 'research', status: 'running' },
+    { name: 'reviewer', status: 'waiting' },
+    { name: 'done-one', status: 'completed' }
+  ];
+  const res = spawnSync('node', [hudScriptPath], {
+    input: JSON.stringify(payload),
+    env: { ...process.env, HUD_TEST_MODE: '1', HUD_CONFIG_PATH: testConfigPath },
+    encoding: 'utf8'
+  });
+  assert.strictEqual(res.status, 0);
+  const clean = stripAnsi(res.stdout);
+  assert(clean.includes('⚙️ 3 tasks'), `Expected native task_count '⚙️ 3 tasks', got: ${clean}`);
+  assert(clean.includes('🤖 2 subagents'), `Expected running + waiting subagents '🤖 2 subagents', got: ${clean}`);
 });
 
 // Cleanup test scratch

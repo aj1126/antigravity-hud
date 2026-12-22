@@ -88,7 +88,7 @@ $previewText = @{
     'context'      = @{ full = 'Ctx: 14% (143k) Cache: 91%'; short = '14% (91%C)'; minimal = '14%' }
     'fork'         = @{ full = 'Fork @ 60%'; short = 'Fork: 60%'; minimal = 'F60' }
     'quota_5h'     = @{ full = 'Quota: 56% (reset 2h 23m)'; short = '56% 2h23m'; minimal = '56%' }
-    'quota_weekly' = @{ full = 'Wk(A): 64% / Wk(G): 100%'; short = 'Wk(A): 64% / Wk(G): 100%'; minimal = 'Wk(A): 64% / Wk(G): 100%' }
+    'quota_weekly' = @{ full = 'Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%'; short = 'Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%'; minimal = 'Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%' }
     'credits'      = @{ full = '💳 1,250 Credits'; short = '💳 1.25k'; minimal = '💳' }
     'plan_tier'    = @{ full = '✨ Google AI Pro'; short = '✨ Pro'; minimal = '✨' }
     'mcp'          = @{ full = '14 MCP Servers'; short = '14 MCP'; minimal = '14M' }

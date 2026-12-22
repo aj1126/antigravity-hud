@@ -321,12 +321,12 @@ const TELEMETRY_ITEMS = [
     key: 'quota_weekly',
     category: 'Resource Quotas & Telemetry',
     name: 'Weekly Quota Reserve',
-    description: 'Weekly quota reserve percentage across Gemini (`gemini-argon-wtu-weekly` + `gemini-weekly` side-by-side) or 3P providers.',
+    description: 'Weekly quota reserve percentages across all active or recently cached pools (`gemini-argon-wtu-weekly`, `gemini-weekly`, and `3p-weekly`) rendered side-by-side.',
     payloadPath: 'payload.quota["gemini-argon-wtu-weekly"], payload.quota["gemini-weekly"], payload.quota["3p-weekly"]',
-    fullSample: 'Wk(A): 64% / Wk(G): 100%',
-    shortSample: 'Wk(A): 64% / Wk(G): 100%',
-    minimalSample: 'Wk(A): 64% / Wk(G): 100%',
-    stylingNotes: 'Renders both Argon WTU (`Wk(A)`) and shared Gemini (`Wk(G)`: Neon, Hydrogen, 3.8 Flash) weekly pools side-by-side when both exist, with single-bucket `Wk:` fallback.'
+    fullSample: 'Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%',
+    shortSample: 'Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%',
+    minimalSample: 'Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%',
+    stylingNotes: 'Always renders every available/cached weekly pool side-by-side (`Wk(A)`, `Wk(G)`, `Wk(3P)`) so remaining cross-provider reserves stay visible; preserves cached secondary pools up to 24h across model switches and falls back to `Wk:` only for untyped custom payloads.'
   },
   {
     key: 'session',

@@ -33,31 +33,39 @@ function runTest(name, fn) {
 
 // 1. Stdio Render Latency Benchmark
 runTest('Benchmark BM-01: End-to-End Stdio Render Latency (< 250ms on Windows across 20 runs)', () => {
-  // Warm-up run (eliminating V8 JIT spike)
-  spawnSync('node', [hudJs], { input: mockPayload, encoding: 'utf8', env: { ...process.env, HUD_TEST_MODE: '1' } });
+  const perfCacheDir = path.join(os.tmpdir(), 'hud_perf_git_cache_' + Date.now());
+  fs.mkdirSync(perfCacheDir, { recursive: true });
+  const benchEnv = { ...process.env, HUD_TEST_MODE: '1', HUD_GIT_CACHE_DIR: perfCacheDir, HUD_GIT_CACHE_TTL_MS: '60000' };
 
-  const iterations = 20;
-  const timings = [];
+  try {
+    // Warm-up run (eliminating V8 JIT spike and warming gitDir disk cache)
+    spawnSync('node', [hudJs], { input: mockPayload, encoding: 'utf8', env: benchEnv });
 
-  for (let i = 0; i < iterations; i++) {
-    const t0 = process.hrtime.bigint();
-    const res = spawnSync('node', [hudJs], {
-      input: mockPayload,
-      encoding: 'utf8',
-      env: { ...process.env, HUD_TEST_MODE: '1' }
-    });
-    const t1 = process.hrtime.bigint();
-    assert.strictEqual(res.status, 0, `Process must exit 0: ${res.stderr}`);
-    const elapsedMs = Number(t1 - t0) / 1e6;
-    timings.push(elapsedMs);
+    const iterations = 20;
+    const timings = [];
+
+    for (let i = 0; i < iterations; i++) {
+      const t0 = process.hrtime.bigint();
+      const res = spawnSync('node', [hudJs], {
+        input: mockPayload,
+        encoding: 'utf8',
+        env: benchEnv
+      });
+      const t1 = process.hrtime.bigint();
+      assert.strictEqual(res.status, 0, `Process must exit 0: ${res.stderr}`);
+      const elapsedMs = Number(t1 - t0) / 1e6;
+      timings.push(elapsedMs);
+    }
+
+    const avg = timings.reduce((a, b) => a + b, 0) / timings.length;
+    const min = Math.min(...timings);
+    const max = Math.max(...timings);
+
+    console.log(`    \x1b[90m[Latency Stats] Min: ${min.toFixed(1)}ms | Avg: ${avg.toFixed(1)}ms | Max: ${max.toFixed(1)}ms (${iterations} runs)\x1b[0m`);
+    assert(avg < 250, `Average stdio latency must be < 250ms, got ${avg.toFixed(1)}ms`);
+  } finally {
+    try { fs.rmSync(perfCacheDir, { recursive: true, force: true }); } catch (_) {}
   }
-
-  const avg = timings.reduce((a, b) => a + b, 0) / timings.length;
-  const min = Math.min(...timings);
-  const max = Math.max(...timings);
-
-  console.log(`    \x1b[90m[Latency Stats] Min: ${min.toFixed(1)}ms | Avg: ${avg.toFixed(1)}ms | Max: ${max.toFixed(1)}ms (${iterations} runs)\x1b[0m`);
-  assert(avg < 250, `Average stdio latency must be < 250ms, got ${avg.toFixed(1)}ms`);
 });
 
 // 2. Large Transcript Step Counter Cache Performance
@@ -65,6 +73,8 @@ runTest('Benchmark BM-02: Large Transcript (5,000 lines) Step Count Cache Latenc
   const tmpDir = path.join(os.tmpdir(), 'hud_perf_test_' + Date.now());
   fs.mkdirSync(tmpDir, { recursive: true });
   const transcriptFile = path.join(tmpDir, 'transcript.jsonl');
+  const perfCacheDir = path.join(tmpDir, 'git_cache');
+  fs.mkdirSync(perfCacheDir, { recursive: true });
 
   // Create 5,000 line synthetic transcript
   const lines = [];
@@ -75,21 +85,25 @@ runTest('Benchmark BM-02: Large Transcript (5,000 lines) Step Count Cache Latenc
 
   // Load and test internal counter speed via child process simulation
   const payloadWithLargeTranscript = JSON.stringify({
+    cwd: tmpDir,
+    workspace: { current_dir: tmpDir },
     transcript_path: transcriptFile,
     context_window: { used_percentage: 45 },
     model: 'Gemini 3.7 Flash',
     is_test: true
   });
 
+  const benchEnv = { ...process.env, HUD_TEST_MODE: '1', HUD_GIT_CACHE_DIR: perfCacheDir, HUD_GIT_CACHE_TTL_MS: '60000' };
+
   // Warm-up
-  spawnSync('node', [hudJs], { input: payloadWithLargeTranscript, encoding: 'utf8', env: { ...process.env, HUD_TEST_MODE: '1' } });
+  spawnSync('node', [hudJs], { input: payloadWithLargeTranscript, encoding: 'utf8', env: benchEnv });
 
   const t0 = process.hrtime.bigint();
   for (let i = 0; i < 10; i++) {
     spawnSync('node', [hudJs], {
       input: payloadWithLargeTranscript,
       encoding: 'utf8',
-      env: { ...process.env, HUD_TEST_MODE: '1' }
+      env: benchEnv
     });
   }
   const t1 = process.hrtime.bigint();
@@ -99,11 +113,10 @@ runTest('Benchmark BM-02: Large Transcript (5,000 lines) Step Count Cache Latenc
 
   // Cleanup
   try {
-    fs.unlinkSync(transcriptFile);
-    fs.rmdirSync(tmpDir);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   } catch (_) {}
 
-  assert(avg < 500, `Large transcript render speed must be < 500ms, got ${avg.toFixed(1)}ms`);
+  assert(avg < 250, `Large transcript render speed must be < 250ms, got ${avg.toFixed(1)}ms`);
 });
 
 // 3. Ultra-Narrow Terminal Viewport Robustness (< 40 columns)
