@@ -155,7 +155,7 @@ For detailed guides, architectural specifications, and full schemas:
 | **`state`** | Agent Lifecycle State — Current agent execution state (`[WORKING]`, `[IDLE]`, `[WAITING]`, `[ERROR]`) | `[WORKING]` | `● (colored)` |
 | **`context`** | Context Window & Prompt Cache — Real-time context window token utilization percentage, token count summary, visual block bar, and prompt cache hit rate | `Ctx: ██░░░░░░░░ 22% (229k tok) (⚡ 93% Cache)` | `Ctx: 22%` |
 | **`quota_5h`** | 5-Hour Rolling Quota Reserve — Active 5-hour rolling token reserve percentage and countdown reset timer (`↻ 3h 14m`) | `Quota: 53% (↻ 3h 34m)` | `5h: 53%` |
-| **`quota_weekly`** | Weekly Quota Reserve — Weekly quota reserve percentage across Gemini (`gemini-argon-wtu-weekly` + `gemini-weekly` side-by-side) or 3P providers | `Wk(A): 64% / Wk(G): 100%` | `Wk(A): 64% / Wk(G): 100%` |
+| **`quota_weekly`** | Weekly Quota Reserve — Weekly quota reserve percentages across all active or recently cached pools (`gemini-argon-wtu-weekly`, `gemini-weekly`, and `3p-weekly`) rendered side-by-side | `Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%` | `Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%` |
 | **`session`** | Session Elapsed Uptime — Color-graded elapsed time since session start with optional seconds display and configurable threshold bands | `⏱️ 1h 24m 15s` | `⏱️ 84m` |
 | **`session_name`** | Session Name (Title) — Active Antigravity session title (`conversation_title`) rendered independently of the workspace directory badge | `🏷️ MasterControlCenter_SitStu_Nov2026` | `MasterControl…` |
 | **`session_id`** | Session UUID — Active session or conversation identifier rendered as a dedicated footer item | `🆔 c4389f31-ea6b-4188-92ac-49962cf376ef` | `c4389f31` |

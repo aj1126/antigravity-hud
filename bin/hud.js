@@ -2,7 +2,115 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
-const { execFileSync } = require('child_process');
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatIntCommas(n) {
+  const num = Number(n);
+  if (!Number.isFinite(num)) return String(n);
+  return Math.trunc(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function formatLocalTime12(d) {
+  const h24 = d.getHours();
+  const h12 = h24 % 12 || 12;
+  const mins = d.getMinutes();
+  return `${h12}:${mins < 10 ? '0' : ''}${mins} ${h24 >= 12 ? 'PM' : 'AM'}`;
+}
+
+function atomicWriteFileSync(targetPath, content) {
+  const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, content, 'utf8');
+    fs.renameSync(tmpPath, targetPath);
+  } catch (err) {
+    try { fs.unlinkSync(tmpPath); } catch (_) {}
+    throw err;
+  }
+}
+
+function parseGitPorcelainV2(raw, fallbackBranch = null) {
+  let branch = fallbackBranch;
+  let dirty = false;
+  let ahead = 0;
+  let behind = 0;
+  let staged = 0;
+  let unstaged = 0;
+  let untracked = 0;
+  let oidShort = null;
+
+  if (raw) {
+    const lines = raw.split(/\r?\n/);
+    for (const l of lines) {
+      if (!l) continue;
+      if (l.startsWith('# branch.head ')) {
+        const h = l.slice(14).trim();
+        if (h && h !== '(detached)') branch = h;
+      } else if (l.startsWith('# branch.oid ')) {
+        const oid = l.slice(13).trim();
+        if (oid && oid !== '(initial)') oidShort = oid.slice(0, 7);
+      } else if (l.startsWith('# branch.ab ')) {
+        const m = l.match(/^# branch\.ab \+(\d+) -(\d+)/);
+        if (m) {
+          ahead = parseInt(m[1], 10) || 0;
+          behind = parseInt(m[2], 10) || 0;
+        }
+      } else if (l.startsWith('? ')) {
+        dirty = true;
+        untracked++;
+      } else if (l.startsWith('1 ') || l.startsWith('2 ') || l.startsWith('u ')) {
+        dirty = true;
+        const x = l[2];
+        const y = l[3];
+        if (x && x !== '.') staged++;
+        if (y && y !== '.') unstaged++;
+      }
+    }
+  }
+  if (!branch && oidShort) branch = oidShort;
+  return { branch, dirty, ahead, behind, staged, unstaged, untracked };
+}
+
+function runGitPorcelainV2(startDir, fallbackBranch = null, timeoutMs = 1500) {
+  const { execFileSync } = require('child_process');
+  const porcelain = execFileSync('git', ['status', '--porcelain=v2', '--branch', '-unormal'], {
+    cwd: startDir,
+    windowsHide: true,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: timeoutMs
+  });
+  return parseGitPorcelainV2(porcelain, fallbackBranch);
+}
+
+if (process.argv[2] === '__git-refresh') {
+  const [, , , refreshCwd, refreshGitDir, cacheFile, lockFile] = process.argv;
+  try {
+    let headBranch = null;
+    if (refreshGitDir) {
+      const headFile = path.join(refreshGitDir, 'HEAD');
+      if (fs.existsSync(headFile)) {
+        const hc = fs.readFileSync(headFile, 'utf8').trim();
+        headBranch = hc.startsWith('ref: refs/heads/') ? hc.replace('ref: refs/heads/', '') : hc.slice(0, 7);
+      }
+    }
+    const data = runGitPorcelainV2(refreshCwd, headBranch, 2500);
+    if (data && cacheFile) {
+      const dir = path.dirname(cacheFile);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      atomicWriteFileSync(cacheFile, JSON.stringify({
+        timestamp: Date.now(),
+        gitDir: refreshGitDir,
+        data
+      }));
+    }
+  } catch (_) {} finally {
+    if (lockFile) {
+      try { fs.unlinkSync(lockFile); } catch (_) {}
+    }
+  }
+  process.exit(0);
+}
 
 const homeDir = process.env.USERPROFILE || process.env.HOME || os.homedir();
 const primaryConfigPath = path.join(homeDir, '.gemini', 'hud_config.json');
@@ -1549,6 +1657,7 @@ if (args.length > 0) {
     const cfgFile = getConfigPath();
     console.log(`Opening configuration in editor: ${cfgFile}`);
     try {
+      const { execFileSync } = require('child_process');
       execFileSync('cmd.exe', ['/c', 'start', '', cfgFile], { windowsHide: true });
     } catch (_) {
       console.log(`Config path: ${cfgFile}`);
@@ -1624,6 +1733,7 @@ if (args.length > 0) {
     const tmp = path.join(os.tmpdir(), 'tmp_credits_extract_' + Date.now() + '.vscdb');
     try {
       fs.copyFileSync(dbPath, tmp);
+      const { execFileSync } = require('child_process');
       const val = execFileSync('sqlite3', [tmp, "SELECT value FROM ItemTable WHERE key = 'antigravityUnifiedStateSync.modelCredits';"], { encoding: 'utf8', timeout: 3000 }).trim();
       if (!val) return null;
 
@@ -1785,7 +1895,7 @@ if (args.length > 0) {
     console.log('  • \x1b[32mcontext\x1b[0m       Ctx: progress bar, % used & prompt cache rate');
     console.log('  • \x1b[32mfork\x1b[0m          🍴 Milestone & step fork advisory badge (snoozeable)');
     console.log('  • \x1b[32mquota_5h\x1b[0m      Quota: 5-hour reserve % & reset time');
-    console.log('  • \x1b[32mquota_weekly\x1b[0m  Wk(A)/Wk(G): weekly quota reserve % & reset date/time');
+    console.log('  • \x1b[32mquota_weekly\x1b[0m  Wk(A)/Wk(G)/Wk(3P): weekly quota reserves % & reset date/time');
     console.log('  • \x1b[32mcredits\x1b[0m       💳 Model AI Credits & Zero-Quota balance');
     console.log('  • \x1b[32mplan_tier\x1b[0m     ✨ Account Subscription Plan Tier');
     console.log('  • \x1b[32mmcp\x1b[0m           🔌 Active MCP server count');
@@ -1858,45 +1968,90 @@ function getGitDetails(startDir) {
         }
       }
 
+      const normGitDir = path.resolve(gitDir).toLowerCase();
+      const cacheKey = crypto.createHash('sha1').update(normGitDir).digest('hex').slice(0, 16);
+      const cacheDir = process.env.HUD_GIT_CACHE_DIR || path.join(homeDir, '.gemini', 'tmp');
+      const ttlMs = process.env.HUD_GIT_CACHE_TTL_MS !== undefined
+        ? Math.max(0, parseInt(process.env.HUD_GIT_CACHE_TTL_MS, 10) || 0)
+        : 5000;
+      const cacheFile = path.join(cacheDir, `git_cache_${cacheKey}.json`);
+      const lockFile = path.join(cacheDir, `git_cache_${cacheKey}.lock`);
+
+      let diskCached = null;
+      let cacheAge = Infinity;
       try {
-        const porcelain = execFileSync('git', ['status', '--porcelain=v1', '-unormal'], {
-          cwd: startDir,
-          windowsHide: true,
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'ignore'],
-          timeout: 1500
-        });
-        if (porcelain && porcelain.trim()) {
-          dirty = true;
-          const lines = porcelain.trim().split(/\r?\n/);
-          for (const l of lines) {
-            const x = l[0];
-            const y = l[1];
-            if (x === '?' && y === '?') untracked++;
-            else {
-              if (x && x !== ' ' && x !== '?') staged++;
-              if (y && y !== ' ') unstaged++;
-            }
+        if (fs.existsSync(cacheFile)) {
+          const parsed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+          if (parsed && parsed.data && typeof parsed.timestamp === 'number') {
+            diskCached = parsed.data;
+            cacheAge = Date.now() - parsed.timestamp;
           }
         }
       } catch (_) {}
 
-      try {
-        if (branch) {
-          const ab = execFileSync('git', ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], {
-            cwd: startDir,
-            windowsHide: true,
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-            timeout: 1500
-          }).trim();
-          if (ab) {
-            const [a, b] = ab.split(/\s+/).map(n => parseInt(n, 10));
-            if (!isNaN(a)) ahead = a;
-            if (!isNaN(b)) behind = b;
+      if (diskCached && diskCached.branch === branch && cacheAge >= 0 && cacheAge < ttlMs) {
+        _gitCache.set(resolvedDir, { timestamp: Date.now(), data: diskCached });
+        return diskCached;
+      }
+
+      const syncMode = process.env.HUD_GIT_SYNC === '1' ||
+        (Boolean(process.env.HUD_TEST_MODE) && process.env.HUD_GIT_SWR !== '1');
+
+      if (syncMode) {
+        try {
+          const fresh = runGitPorcelainV2(startDir, branch, 800);
+          try {
+            if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+            atomicWriteFileSync(cacheFile, JSON.stringify({
+              timestamp: Date.now(),
+              gitDir,
+              data: fresh
+            }));
+          } catch (_) {}
+          _gitCache.set(resolvedDir, { timestamp: Date.now(), data: fresh });
+          return fresh;
+        } catch (_) {
+          if (diskCached) {
+            const staleFallback = { ...diskCached, branch: branch || diskCached.branch };
+            _gitCache.set(resolvedDir, { timestamp: Date.now(), data: staleFallback });
+            return staleFallback;
           }
         }
-      } catch (_) {}
+      } else {
+        // Non-blocking Stale-While-Revalidate (SWR): trigger at most one detached refresher per gitDir
+        let acquired = false;
+        try {
+          if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+          try {
+            const st = fs.statSync(lockFile);
+            if (Date.now() - st.mtimeMs > 4000) {
+              try { fs.unlinkSync(lockFile); } catch (_) {}
+            }
+          } catch (_) {}
+          fs.writeFileSync(lockFile, String(process.pid), { flag: 'wx' });
+          acquired = true;
+        } catch (_) {}
+
+        if (acquired) {
+          try {
+            const { spawn } = require('child_process');
+            const child = spawn(process.execPath, [__filename, '__git-refresh', startDir, gitDir, cacheFile, lockFile], {
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true
+            });
+            child.unref();
+          } catch (_) {
+            try { fs.unlinkSync(lockFile); } catch (__) {}
+          }
+        }
+
+        if (diskCached) {
+          const staleResult = { ...diskCached, branch: branch || diskCached.branch };
+          _gitCache.set(resolvedDir, { timestamp: Date.now(), data: staleResult });
+          return staleResult;
+        }
+      }
     }
 
     const result = { branch, dirty, ahead, behind, staged, unstaged, untracked };
@@ -2005,6 +2160,7 @@ function getTranscriptStepCount(payload) {
     candidates.push(path.join(homeDir, '.gemini', 'antigravity-cli', 'brain', cid, '.system_generated', 'logs', 'transcript.jsonl'));
     candidates.push(path.join(homeDir, '.gemini', 'antigravity', 'brain', cid, '.system_generated', 'logs', 'transcript.jsonl'));
   }
+  const stepCacheDir = process.env.HUD_GIT_CACHE_DIR || path.join(homeDir, '.gemini', 'tmp');
   for (const c of candidates) {
     if (c && fs.existsSync(c)) {
       try {
@@ -2013,13 +2169,28 @@ function getTranscriptStepCount(payload) {
         if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
           return cached.count;
         }
-        const raw = fs.readFileSync(c, 'utf8');
+        const key = crypto.createHash('sha1').update(path.resolve(c).toLowerCase()).digest('hex').slice(0, 16);
+        const stepCacheFile = path.join(stepCacheDir, `step_cache_${key}.json`);
+        try {
+          if (fs.existsSync(stepCacheFile)) {
+            const disk = JSON.parse(fs.readFileSync(stepCacheFile, 'utf8'));
+            if (disk && disk.mtimeMs === stat.mtimeMs && disk.size === stat.size && typeof disk.count === 'number') {
+              _stepCountCache.set(c, { mtimeMs: stat.mtimeMs, size: stat.size, count: disk.count });
+              if (disk.count > 0) return disk.count;
+            }
+          }
+        } catch (_) {}
+        const raw = fs.readFileSync(c);
         let count = 0;
         for (let i = 0; i < raw.length; i++) {
-          if (raw.charCodeAt(i) === 10) count++;
+          if (raw[i] === 10) count++;
         }
-        if (raw.length > 0 && raw.charCodeAt(raw.length - 1) !== 10) count++;
+        if (raw.length > 0 && raw[raw.length - 1] !== 10) count++;
         _stepCountCache.set(c, { mtimeMs: stat.mtimeMs, size: stat.size, count });
+        try {
+          if (!fs.existsSync(stepCacheDir)) fs.mkdirSync(stepCacheDir, { recursive: true });
+          atomicWriteFileSync(stepCacheFile, JSON.stringify({ mtimeMs: stat.mtimeMs, size: stat.size, count }));
+        } catch (_) {}
         if (count > 0) return count;
       } catch (_) {}
     }
@@ -2173,7 +2344,7 @@ function renderProgressBar(percentage, length = 10) {
 }
 
 function getAuthBadge(payload, style = 'full') {
-  let authType = payload.auth_type || payload.security?.auth_type;
+  let authType = payload.auth_type || payload.auth?.provider || payload.security?.auth_type;
   if (!authType) {
     try {
       const settingsPath = path.join(homeDir, '.gemini', 'antigravity-cli', 'settings.json');
@@ -2216,7 +2387,7 @@ function formatResetDateTime(target, includeDate = false, style = 'full') {
   if (isNaN(d.getTime())) return '';
 
   const now = new Date();
-  const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const timeStr = formatLocalTime12(d);
   const isSameDay = d.getDate() === now.getDate() &&
                     d.getMonth() === now.getMonth() &&
                     d.getFullYear() === now.getFullYear();
@@ -2231,7 +2402,7 @@ function formatResetDateTime(target, includeDate = false, style = 'full') {
   if (style === 'short') {
     return `${d.getMonth() + 1}/${d.getDate()} ${timeStr}`;
   }
-  const dateStr = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const dateStr = `${SHORT_MONTHS[d.getMonth()]} ${d.getDate()}`;
   return `${dateStr} ${timeStr}`;
 }
 
@@ -2274,10 +2445,11 @@ function getQuotaSegments(payload, style5h = 'full', styleWk = 'full') {
   let qWkBucket = null;
   const qArgonWkBucket = quotaMap['gemini-argon-wtu-weekly'] || quotaMap['gemini_argon_wtu_weekly'] || quotaMap['argon-weekly'] || null;
   const qFlashWkBucket = quotaMap['gemini-weekly'] || quotaMap['gemini_weekly'] || quotaMap['weekly'] || quotaMap['secondary'] || null;
+  const q3pWkBucket = quotaMap['3p-weekly'] || quotaMap['3p_weekly'] || quotaMap['claude-weekly'] || quotaMap['gpt-weekly'] || null;
 
   if (is3p) {
     q5hBucket = quotaMap['3p-5h'] || quotaMap['3p_5h'] || quotaMap['claude-5h'] || quotaMap['gpt-5h'];
-    qWkBucket = quotaMap['3p-weekly'] || quotaMap['3p_weekly'] || quotaMap['claude-weekly'] || quotaMap['gpt-weekly'];
+    qWkBucket = q3pWkBucket;
   } else {
     q5hBucket = quotaMap['gemini-5h'] || quotaMap['gemini_5h'] || quotaMap['5h'] || quotaMap['rolling_5h'] || quotaMap['primary'];
     qWkBucket = isArgon ? (qArgonWkBucket || qFlashWkBucket) : (qFlashWkBucket || qArgonWkBucket);
@@ -2287,7 +2459,7 @@ function getQuotaSegments(payload, style5h = 'full', styleWk = 'full') {
     q5hBucket = quotaMap['gemini-5h'] || quotaMap['3p-5h'] || quotaMap['5h'] || quotaMap['primary'] || Object.values(quotaMap)[0];
   }
   if (!qWkBucket) {
-    qWkBucket = qArgonWkBucket || qFlashWkBucket || quotaMap['3p-weekly'] || quotaMap['weekly'] || quotaMap['secondary'] || Object.values(quotaMap)[1];
+    qWkBucket = (isArgon ? (qArgonWkBucket || qFlashWkBucket) : (qFlashWkBucket || qArgonWkBucket)) || q3pWkBucket || quotaMap['weekly'] || quotaMap['secondary'] || Object.values(quotaMap)[1];
   }
 
   function extractPercent(bucket) {
@@ -2327,87 +2499,98 @@ function getQuotaSegments(payload, style5h = 'full', styleWk = 'full') {
   let qArgonWkReset = extractReset(qArgonWkBucket);
   let qFlashWkPercent = extractPercent(qFlashWkBucket);
   let qFlashWkReset = extractReset(qFlashWkBucket);
+  let q3pWkPercent = extractPercent(q3pWkBucket);
+  let q3pWkReset = extractReset(q3pWkBucket);
 
   const testQuotaFile = process.env.HUD_TEST_QUOTA_FILE || null;
   const isTestMode = Boolean(process.env.HUD_TEST_MODE || payload.is_test);
   const quotaCacheFile = testQuotaFile || path.join(homeDir, '.gemini', 'tmp', 'last_quota.json');
   const allowQuotaCache = !isTestMode || Boolean(testQuotaFile);
 
-  if (allowQuotaCache && (q5hPercent !== null || qWkPercent !== null || qArgonWkPercent !== null || qFlashWkPercent !== null)) {
-    try {
-      const qDir = path.dirname(quotaCacheFile);
-      if (!fs.existsSync(qDir)) fs.mkdirSync(qDir, { recursive: true });
-      const now = Date.now();
-      const rounded5h = q5hPercent !== null ? Math.round(q5hPercent) : null;
-      const roundedWk = qWkPercent !== null ? Math.round(qWkPercent) : null;
-      const roundedArgonWk = qArgonWkPercent !== null ? Math.round(qArgonWkPercent) : null;
-      const roundedFlashWk = qFlashWkPercent !== null ? Math.round(qFlashWkPercent) : null;
+  if (allowQuotaCache) {
+    const now = Date.now();
+    const hasIncomingQuota =
+      q5hPercent !== null ||
+      qWkPercent !== null ||
+      qArgonWkPercent !== null ||
+      qFlashWkPercent !== null ||
+      q3pWkPercent !== null;
 
-      let shouldWrite = true;
-      if (fs.existsSync(quotaCacheFile)) {
-        try {
-          const prev = JSON.parse(fs.readFileSync(quotaCacheFile, 'utf8'));
-          if (
-            prev.q5hPercent === rounded5h &&
-            prev.qWkPercent === roundedWk &&
-            prev.qArgonWkPercent === roundedArgonWk &&
-            prev.qFlashWkPercent === roundedFlashWk &&
-            (now - prev.updatedAt < 30000)
-          ) {
-            shouldWrite = false;
-          }
-        } catch (_) {}
-      }
+    let prev = null;
+    if (fs.existsSync(quotaCacheFile)) {
+      try {
+        prev = JSON.parse(fs.readFileSync(quotaCacheFile, 'utf8'));
+      } catch (_) {}
+    }
 
-      if (shouldWrite) {
-        fs.writeFileSync(quotaCacheFile, JSON.stringify({
-          q5hPercent: rounded5h,
-          q5hReset,
-          q5hResetAt: q5hReset ? now + q5hReset * 1000 : null,
-          qWkPercent: roundedWk,
-          qWkReset,
-          qWkResetAt: qWkReset ? now + qWkReset * 1000 : null,
-          qArgonWkPercent: roundedArgonWk,
-          qArgonWkReset,
-          qArgonWkResetAt: qArgonWkReset ? now + qArgonWkReset * 1000 : null,
-          qFlashWkPercent: roundedFlashWk,
-          qFlashWkReset,
-          qFlashWkResetAt: qFlashWkReset ? now + qFlashWkReset * 1000 : null,
-          qGeminiWkPercent: roundedFlashWk,
-          updatedAt: now
-        }), 'utf8');
+    const prevFresh = Boolean(prev && typeof prev.updatedAt === 'number' && (now - prev.updatedAt < 24 * 3600 * 1000));
+    if (prevFresh) {
+      const calcCachedReset = (r, rAt) => {
+        const target = rAt || (r ? prev.updatedAt + r * 1000 : null);
+        return target ? Math.max(0, Math.floor((target - now) / 1000)) : null;
+      };
+      if (q5hPercent === null) q5hPercent = prev.q5hPercent ?? null;
+      if (q5hReset === null && (prev.q5hReset || prev.q5hResetAt)) q5hReset = calcCachedReset(prev.q5hReset, prev.q5hResetAt);
+      if (qWkPercent === null) qWkPercent = prev.qWkPercent ?? null;
+      if (qWkReset === null && (prev.qWkReset || prev.qWkResetAt)) qWkReset = calcCachedReset(prev.qWkReset, prev.qWkResetAt);
+
+      if (qArgonWkPercent === null && prev.qArgonWkPercent != null) {
+        qArgonWkPercent = prev.qArgonWkPercent;
+        if (qArgonWkReset === null) qArgonWkReset = calcCachedReset(prev.qArgonWkReset, prev.qArgonWkResetAt);
       }
-    } catch (_) {}
-  } else if (allowQuotaCache && fs.existsSync(quotaCacheFile)) {
-    try {
-      const cached = JSON.parse(fs.readFileSync(quotaCacheFile, 'utf8'));
-      if (Date.now() - cached.updatedAt < 24 * 3600 * 1000) {
-        if (q5hPercent === null) q5hPercent = cached.q5hPercent ?? null;
-        if (q5hReset === null && (cached.q5hReset || cached.q5hResetAt)) {
-          const resetAt = cached.q5hResetAt || (cached.updatedAt + cached.q5hReset * 1000);
-          const remaining = Math.floor((resetAt - Date.now()) / 1000);
-          q5hReset = Math.max(0, remaining);
-        }
-        if (qWkPercent === null) qWkPercent = cached.qWkPercent ?? null;
-        if (qWkReset === null && (cached.qWkReset || cached.qWkResetAt)) {
-          const resetAt = cached.qWkResetAt || (cached.updatedAt + cached.qWkReset * 1000);
-          const remaining = Math.floor((resetAt - Date.now()) / 1000);
-          qWkReset = Math.max(0, remaining);
-        }
-        if (qArgonWkPercent === null && cached.qArgonWkPercent !== undefined) qArgonWkPercent = cached.qArgonWkPercent;
-        if (qArgonWkReset === null && (cached.qArgonWkReset || cached.qArgonWkResetAt)) {
-          const resetAt = cached.qArgonWkResetAt || (cached.updatedAt + cached.qArgonWkReset * 1000);
-          const remaining = Math.floor((resetAt - Date.now()) / 1000);
-          qArgonWkReset = Math.max(0, remaining);
-        }
-        if (qFlashWkPercent === null && (cached.qFlashWkPercent !== undefined || cached.qGeminiWkPercent !== undefined)) qFlashWkPercent = cached.qFlashWkPercent ?? cached.qGeminiWkPercent;
-        if (qFlashWkReset === null && (cached.qFlashWkReset || cached.qFlashWkResetAt)) {
-          const resetAt = cached.qFlashWkResetAt || (cached.updatedAt + cached.qFlashWkReset * 1000);
-          const remaining = Math.floor((resetAt - Date.now()) / 1000);
-          qFlashWkReset = Math.max(0, remaining);
-        }
+      if (qFlashWkPercent === null && (prev.qFlashWkPercent != null || prev.qGeminiWkPercent != null)) {
+        qFlashWkPercent = prev.qFlashWkPercent ?? prev.qGeminiWkPercent;
+        if (qFlashWkReset === null) qFlashWkReset = calcCachedReset(prev.qFlashWkReset, prev.qFlashWkResetAt);
       }
-    } catch (_) {}
+      if (q3pWkPercent === null && prev.q3pWkPercent != null) {
+        q3pWkPercent = prev.q3pWkPercent;
+        if (q3pWkReset === null) q3pWkReset = calcCachedReset(prev.q3pWkReset, prev.q3pWkResetAt);
+      }
+    }
+
+    if (hasIncomingQuota) {
+      try {
+        const qDir = path.dirname(quotaCacheFile);
+        if (!fs.existsSync(qDir)) fs.mkdirSync(qDir, { recursive: true });
+        const rounded5h = q5hPercent !== null ? Math.round(q5hPercent) : null;
+        const roundedWk = qWkPercent !== null ? Math.round(qWkPercent) : null;
+        const roundedArgonWk = qArgonWkPercent !== null ? Math.round(qArgonWkPercent) : null;
+        const roundedFlashWk = qFlashWkPercent !== null ? Math.round(qFlashWkPercent) : null;
+        const rounded3pWk = q3pWkPercent !== null ? Math.round(q3pWkPercent) : null;
+
+        const shouldWrite = !(
+          prev &&
+          prev.q5hPercent === rounded5h &&
+          prev.qWkPercent === roundedWk &&
+          prev.qArgonWkPercent === roundedArgonWk &&
+          prev.qFlashWkPercent === roundedFlashWk &&
+          prev.q3pWkPercent === rounded3pWk &&
+          (now - prev.updatedAt < 30000)
+        );
+
+        if (shouldWrite) {
+          fs.writeFileSync(quotaCacheFile, JSON.stringify({
+            q5hPercent: rounded5h,
+            q5hReset,
+            q5hResetAt: q5hReset ? now + q5hReset * 1000 : null,
+            qWkPercent: roundedWk,
+            qWkReset,
+            qWkResetAt: qWkReset ? now + qWkReset * 1000 : null,
+            qArgonWkPercent: roundedArgonWk,
+            qArgonWkReset,
+            qArgonWkResetAt: qArgonWkReset ? now + qArgonWkReset * 1000 : null,
+            qFlashWkPercent: roundedFlashWk,
+            qFlashWkReset,
+            qFlashWkResetAt: qFlashWkReset ? now + qFlashWkReset * 1000 : null,
+            qGeminiWkPercent: roundedFlashWk,
+            q3pWkPercent: rounded3pWk,
+            q3pWkReset,
+            q3pWkResetAt: q3pWkReset ? now + q3pWkReset * 1000 : null,
+            updatedAt: now
+          }), 'utf8');
+        }
+      } catch (_) {}
+    }
   }
 
   let quota5hSegment = '';
@@ -2427,40 +2610,56 @@ function getQuotaSegments(payload, style5h = 'full', styleWk = 'full') {
     }
   }
 
+  const formatWkPart = (tag, pct) => {
+    const v = Math.round(pct);
+    const c = v < 20 ? '\x1b[31m' : (v < 50 ? '\x1b[33m' : '\x1b[32m');
+    return `${tag}: ${c}${v}%\x1b[0m`;
+  };
+
   let quotaWkSegment = '';
-  if (!is3p && qArgonWkPercent !== null && qFlashWkPercent !== null) {
-    const valA = Math.round(qArgonWkPercent);
-    let colA = '\x1b[32m';
-    if (valA < 20) colA = '\x1b[31m';
-    else if (valA < 50) colA = '\x1b[33m';
+  const wkParts = [];
+  if (qArgonWkPercent !== null) wkParts.push(formatWkPart('Wk(A)', qArgonWkPercent));
+  if (qFlashWkPercent !== null) wkParts.push(formatWkPart('Wk(G)', qFlashWkPercent));
+  if (q3pWkPercent !== null) wkParts.push(formatWkPart('Wk(3P)', q3pWkPercent));
 
-    const valF = Math.round(qFlashWkPercent);
-    let colF = '\x1b[32m';
-    if (valF < 20) colF = '\x1b[31m';
-    else if (valF < 50) colF = '\x1b[33m';
-
-    const activeWkReset = isArgon ? (qArgonWkReset || qFlashWkReset) : (qFlashWkReset || qArgonWkReset);
-    const resetWkTime = (styleWk !== 'minimal' && activeWkReset && activeWkReset > 0) ? ` (↻ ${formatResetDateTime(activeWkReset, true, styleWk)})` : '';
-    quotaWkSegment = `Wk(A): ${colA}${valA}%\x1b[0m / Wk(G): ${colF}${valF}%\x1b[0m${resetWkTime}`;
+  if (wkParts.length > 0) {
+    const activeWkReset = is3p
+      ? (q3pWkReset || qFlashWkReset || qArgonWkReset)
+      : (isArgon
+        ? (qArgonWkReset || qFlashWkReset || q3pWkReset)
+        : (qFlashWkReset || qArgonWkReset || q3pWkReset));
+    const resetWkTime = (styleWk !== 'minimal' && activeWkReset && activeWkReset > 0)
+      ? ` (↻ ${formatResetDateTime(activeWkReset, true, styleWk)})`
+      : '';
+    quotaWkSegment = `${wkParts.join(' / ')}${resetWkTime}`;
   } else if (qWkPercent !== null) {
-    const val = Math.round(qWkPercent);
-    let col = '\x1b[32m';
-    if (val < 20) col = '\x1b[31m';
-    else if (val < 50) col = '\x1b[33m';
-
-    const resetWkTime = qWkReset && qWkReset > 0 ? ` (↻ ${formatResetDateTime(qWkReset, true, styleWk)})` : '';
-    if (styleWk === 'minimal') {
-      quotaWkSegment = `Wk: ${col}${val}%\x1b[0m`;
-    } else {
-      quotaWkSegment = `Wk: ${col}${val}%\x1b[0m${resetWkTime}`;
+    let wkLabel = 'Wk';
+    if (is3p || (q3pWkBucket && qWkBucket === q3pWkBucket)) {
+      wkLabel = 'Wk(3P)';
+    } else if (isArgon) {
+      wkLabel = 'Wk(A)';
+    } else if (
+      modelStr.includes('gemini') ||
+      modelStr.includes('hydrogen') ||
+      modelStr.includes('neon') ||
+      modelStr.includes('flash') ||
+      modelStr.includes('pro') ||
+      modelIdStr.includes('gemini')
+    ) {
+      wkLabel = 'Wk(G)';
     }
+
+    const resetWkTime = (styleWk !== 'minimal' && qWkReset && qWkReset > 0)
+      ? ` (↻ ${formatResetDateTime(qWkReset, true, styleWk)})`
+      : '';
+    quotaWkSegment = `${formatWkPart(wkLabel, qWkPercent)}${resetWkTime}`;
   }
 
-  const activeWkPercent = (!is3p && isArgon && qArgonWkPercent !== null)
-    ? qArgonWkPercent
-    : ((!is3p && !isArgon && qFlashWkPercent !== null) ? qFlashWkPercent : qWkPercent);
+  const activeWkPercent = is3p
+    ? (q3pWkPercent ?? qWkPercent)
+    : (isArgon ? (qArgonWkPercent ?? qWkPercent) : (qFlashWkPercent ?? qWkPercent));
   const isZeroQuota = (q5hPercent !== null && Math.round(q5hPercent) === 0) || (activeWkPercent !== null && Math.round(activeWkPercent) === 0);
-  return { quota5hSegment, quotaWkSegment, isZeroQuota, q5hPercent, qWkPercent, qArgonWkPercent, qFlashWkPercent, qGeminiWkPercent: qFlashWkPercent };
+  return { quota5hSegment, quotaWkSegment, isZeroQuota, q5hPercent, qWkPercent, qArgonWkPercent, qFlashWkPercent, qGeminiWkPercent: qFlashWkPercent, q3pWkPercent };
 }
 
 function getCreditsSegment(payload, style = 'full', isZeroQuota = false) {
@@ -2518,7 +2717,7 @@ function getCreditsSegment(payload, style = 'full', isZeroQuota = false) {
     } else if (style === 'short') {
       displayStr = creditsVal >= 1000 ? `${(creditsVal / 1000).toFixed(1)}k` : `${creditsVal} ${creditsUnit}`;
     } else {
-      displayStr = `${creditsVal.toLocaleString()} Credits`;
+      displayStr = `${formatIntCommas(creditsVal)} Credits`;
     }
   } else {
     displayStr = String(creditsVal);
@@ -2685,11 +2884,24 @@ process.stdin.on('end', () => {
       process.stdout.write('Gemini │ [IDLE]');
       process.exit(0);
     }
-    try {
-      fs.writeFileSync(path.join(homeDir, '.gemini', 'tmp', 'last_live_payload.json'), input, 'utf8');
-      syncProjectAliases(false);
-    } catch (_) {}
     const payload = JSON.parse(input);
+    const isTestRun = Boolean(process.env.HUD_TEST_MODE || payload.is_test);
+    if (!isTestRun) {
+      try {
+        const livePayloadPath = path.join(homeDir, '.gemini', 'tmp', 'last_live_payload.json');
+        let shouldSavePayload = true;
+        try {
+          const st = fs.statSync(livePayloadPath);
+          if (Date.now() - st.mtimeMs < 2000) shouldSavePayload = false;
+        } catch (_) {}
+        if (shouldSavePayload) {
+          const pDir = path.dirname(livePayloadPath);
+          if (!fs.existsSync(pDir)) fs.mkdirSync(pDir, { recursive: true });
+          atomicWriteFileSync(livePayloadPath, input);
+        }
+        syncProjectAliases(false);
+      } catch (_) {}
+    }
     const width = payload.terminal_width || 120;
     const cfg = loadConfig();
     const sep = `\x1b[90m${cfg.separator}\x1b[0m`;
@@ -2835,14 +3047,14 @@ process.stdin.on('end', () => {
       const cacheRead = currentUsage.cache_read_input_tokens ?? payload.cache_read_input_tokens ?? 0;
       let cachePercent = 0;
       if (totalTokens > 0 && cacheRead > 0) {
-        cachePercent = Math.round((cacheRead / totalTokens) * 100);
+        cachePercent = Math.min(100, Math.max(0, Math.round((cacheRead / totalTokens) * 100)));
       }
 
       const progressBar = renderProgressBar(ctxPercent, stCtx === 'minimal' ? 4 : (stCtx === 'short' ? 6 : 10));
       let tokenDisplay = '';
       if (totalTokens > 0) {
         tokenDisplay = totalTokens >= 1000 ? `${Math.round(totalTokens / 1000)}k` : `${totalTokens}`;
-        if (stCtx === 'full') tokenDisplay = `${totalTokens.toLocaleString()} tok`;
+        if (stCtx === 'full') tokenDisplay = `${formatIntCommas(totalTokens)} tok`;
       }
       const cacheDisplay = cachePercent > 0 ? `\x1b[32m(⚡ ${cachePercent}%)\x1b[0m` : '';
 
@@ -2902,7 +3114,8 @@ process.stdin.on('end', () => {
     if (activeItemSet.has('tasks')) {
       const stTasks = resolveItemStyle('tasks', cfg, width);
       let taskCount = 0;
-      if (typeof payload.running_tasks_count === 'number') taskCount = payload.running_tasks_count;
+      if (typeof payload.task_count === 'number') taskCount = payload.task_count;
+      else if (typeof payload.running_tasks_count === 'number') taskCount = payload.running_tasks_count;
       else if (typeof payload.background_task_count === 'number') taskCount = payload.background_task_count;
       else if (Array.isArray(payload.background_tasks)) {
         taskCount = payload.background_tasks.filter(t => {
@@ -2936,7 +3149,7 @@ process.stdin.on('end', () => {
           if (!s) return false;
           if (typeof s === 'string') return true;
           const st = (s.state || s.status || '').toLowerCase();
-          return st === 'running' || st === 'waiting_for_input' || st === 'waiting_for_dependents' || st === 'in_progress';
+          return st === 'running' || st === 'waiting' || st === 'waiting_for_input' || st === 'waiting_for_dependents' || st === 'in_progress';
         }).length;
       } else if (payload.subagents && typeof payload.subagents.active === 'number') {
         subagentCount = payload.subagents.active;

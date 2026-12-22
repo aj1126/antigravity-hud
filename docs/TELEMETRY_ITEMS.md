@@ -14,7 +14,7 @@ The Antigravity HUD engine supports **18 real-time telemetry elements** across u
 | **`state`** | Agent Lifecycle State | Identity & Source Control | `[WORKING]` | `● (colored)` |
 | **`context`** | Context Window & Prompt Cache | Resource Quotas & Telemetry | `Ctx: ██░░░░░░░░ 22% (229k tok) (⚡ 93% Cache)` | `Ctx: 22%` |
 | **`quota_5h`** | 5-Hour Rolling Quota Reserve | Resource Quotas & Telemetry | `Quota: 53% (↻ 3h 34m)` | `5h: 53%` |
-| **`quota_weekly`** | Weekly Quota Reserve | Resource Quotas & Telemetry | `Wk(A): 64% / Wk(G): 100%` | `Wk(A): 64% / Wk(G): 100%` |
+| **`quota_weekly`** | Weekly Quota Reserve | Resource Quotas & Telemetry | `Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%` | `Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%` |
 | **`session`** | Session Elapsed Uptime | Resource Quotas & Telemetry | `⏱️ 1h 24m 15s` | `⏱️ 84m` |
 | **`session_name`** | Session Name (Title) | Identity & Source Control | `🏷️ MasterControlCenter_SitStu_Nov2026` | `MasterControl…` |
 | **`session_id`** | Session UUID | Identity & Source Control | `🆔 c4389f31-ea6b-4188-92ac-49962cf376ef` | `c4389f31` |
@@ -117,13 +117,13 @@ Active 5-hour rolling token reserve percentage and countdown reset timer (`↻ 3
 
 #### `quota_weekly` — Weekly Quota Reserve
 
-Weekly quota reserve percentage across Gemini (`gemini-argon-wtu-weekly` + `gemini-weekly` side-by-side) or 3P providers.
+Weekly quota reserve percentages across all active or recently cached pools (`gemini-argon-wtu-weekly`, `gemini-weekly`, and `3p-weekly`) rendered side-by-side.
 
 * **Payload Data Path:** `payload.quota["gemini-argon-wtu-weekly"], payload.quota["gemini-weekly"], payload.quota["3p-weekly"]`
-* **Full Mode Sample:** `Wk(A): 64% / Wk(G): 100%`
-* **Short Mode Sample:** `Wk(A): 64% / Wk(G): 100%`
-* **Minimal Mode Sample:** `Wk(A): 64% / Wk(G): 100%`
-* **Behavior & Styling:** Renders both Argon WTU (`Wk(A)`) and shared Gemini (`Wk(G)`: Neon, Hydrogen, 3.8 Flash) weekly pools side-by-side when both exist, with single-bucket `Wk:` fallback.
+* **Full Mode Sample:** `Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%`
+* **Short Mode Sample:** `Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%`
+* **Minimal Mode Sample:** `Wk(A): 64% / Wk(G): 100% / Wk(3P): 45%`
+* **Behavior & Styling:** Always renders every available/cached weekly pool side-by-side (`Wk(A)`, `Wk(G)`, `Wk(3P)`) so remaining cross-provider reserves stay visible; preserves cached secondary pools up to 24h across model switches and falls back to `Wk:` only for untyped custom payloads.
 
 #### `session` — Session Elapsed Uptime
 
